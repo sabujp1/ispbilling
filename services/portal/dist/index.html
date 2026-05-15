@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ISP Portal - Customer Self Service</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f6fa; }
+    
+    .header { background: #2c3e50; color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    .header h1 { font-size: 1.5rem; }
+    .header nav a { color: white; text-decoration: none; margin-left: 1.5rem; }
+    .header nav a:hover { text-decoration: underline; }
+    
+    .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
+    
+    .card { background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); padding: 1.5rem; margin-bottom: 1.5rem; }
+    .card h2 { margin-bottom: 1rem; color: #2c3e50; }
+    
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .stat { background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); text-align: center; }
+    .stat-value { font-size: 2rem; font-weight: bold; color: #3498db; }
+    .stat-label { color: #7f8c8d; margin-top: 0.5rem; }
+    
+    .btn { padding: 0.75rem 1.5rem; border: none; border-radius: 4px; cursor: pointer; font-size: 1rem; }
+    .btn-primary { background: #3498db; color: white; }
+    .btn-secondary { background: #95a5a6; color: white; }
+    
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 1rem; text-align: left; border-bottom: 1px solid #ecf0f1; }
+    th { background: #f8f9fa; font-weight: 600; }
+    
+    .status { padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.875rem; }
+    .status-active { background: #d4edda; color: #155724; }
+    .status-pending { background: #fff3cd; color: #856404; }
+    .status-paid { background: #d4edda; color: #155724; }
+    .status-overdue { background: #f8d7da; color: #721c24; }
+    
+    .login-container { display: flex; justify-content: center; align-items: center; min-height: 80vh; }
+    .login-box { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 100%; max-width: 400px; }
+    .login-box h1 { margin-bottom: 1.5rem; text-align: center; color: #2c3e50; }
+    .form-group { margin-bottom: 1rem; }
+    .form-group label { display: block; margin-bottom: 0.5rem; color: #555; }
+    .form-group input { width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; }
+    .login-box .btn { width: 100%; margin-top: 1rem; }
+    
+    .usage-chart { height: 300px; background: #f8f9fa; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #7f8c8d; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header class="header">
+      <h1>🏢 ISP Portal</h1>
+      <nav>
+        <a href="#dashboard">Dashboard</a>
+        <a href="#invoices">Invoices</a>
+        <a href="#usage">Usage</a>
+        <a href="#support">Support</a>
+        <a href="#account">Account</a>
+      </nav>
+    </header>
+    
+    <div class="container">
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-value">50 Mbps</div>
+          <div class="stat-label">Current Plan</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">$49.99</div>
+          <div class="stat-label">Monthly Bill</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">32.5 GB</div>
+          <div class="stat-label">Data Used Today</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">5</div>
+          <div class="stat-label">Support Tickets</div>
+        </div>
+      </div>
+      
+      <div class="card">
+        <h2>📊 Usage Statistics</h2>
+        <div class="usage-chart">Usage Chart Placeholder</div>
+      </div>
+      
+      <div class="card">
+        <h2>📋 Recent Invoices</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Invoice #</th>
+              <th>Amount</th>
+              <th>Due Date</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>INV-2024-001</td>
+              <td>$49.99</td>
+              <td>2024-01-25</td>
+              <td><span class="status status-paid">Paid</span></td>
+              <td><button class="btn btn-secondary">View</button></td>
+            </tr>
+            <tr>
+              <td>INV-2024-002</td>
+              <td>$49.99</td>
+              <td>2024-02-25</td>
+              <td><span class="status status-pending">Pending</span></td>
+              <td><button class="btn btn-primary">Pay Now</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      
+      <div class="card">
+        <h2>📞 Quick Support</h2>
+        <p style="margin-bottom: 1rem;">Need help? Create a support ticket and our team will assist you.</p>
+        <button class="btn btn-primary">Create Support Ticket</button>
+      </div>
+    </div>
+  </div>
+  
+  <script>
+    const app = document.getElementById('app');
+    let currentView = window.location.hash.slice(1) || 'dashboard';
+    
+    function render() {
+      if (currentView === 'login') {
+        app.innerHTML = `
+          <div class="login-container">
+            <div class="login-box">
+              <h1>ISP Portal Login</h1>
+              <div class="form-group">
+                <label>Username</label>
+                <input type="text" placeholder="Enter your username">
+              </div>
+              <div class="form-group">
+                <label>Password</label>
+                <input type="password" placeholder="Enter your password">
+              </div>
+              <button class="btn btn-primary" onclick="alert('Login functionality coming soon!')">Login</button>
+              <p style="margin-top: 1rem; text-align: center; font-size: 0.875rem;">
+                <a href="#" style="color: #3498db;">Forgot Password?</a>
+              </p>
+            </div>
+          </div>
+        `;
+      }
+    }
+    
+    window.addEventListener('hashchange', () => {
+      currentView = window.location.hash.slice(1) || 'dashboard';
+      render();
+    });
+    
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,337 @@
+version: '3.8'
+
+services:
+  # ===========================================
+  # DATABASE SERVICES
+  # ===========================================
+  
+  postgres:
+    image: postgres:16-alpine
+    container_name: isp-postgres
+    environment:
+      POSTGRES_USER: isp_user
+      POSTGRES_PASSWORD: isp_secret_pass
+      POSTGRES_DB: isp_billing
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/postgres/migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U isp_user -d isp_billing"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - isp-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: isp-redis
+    command: redis-server --requirepass redis_secret_pass --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "redis_secret_pass", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - isp-network
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.3-alpine
+    container_name: isp-clickhouse
+    environment:
+      CLICKHOUSE_DB: isp_billing
+      CLICKHOUSE_USER: isp_user
+      CLICKHOUSE_PASSWORD: clickhouse_secret_pass
+    ports:
+      - "8123:8123"  # HTTP interface
+      - "9000:9000"  # Native protocol
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./database/clickhouse/migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "localhost:8123/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - isp-network
+
+  kafka:
+    image: bitnami/kafka:3.7
+    container_name: isp-kafka
+    environment:
+      KAFKA_CFG_NODE_ID: 0
+      KAFKA_CFG_PROCESS_ROLES: controller,broker
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@kafka:9093
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_CFG_NUM_PARTITIONS: 3
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    ports:
+      - "9092:9092"
+      - "9094:9094"
+    volumes:
+      - kafka_data:/bitnami/kafka
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - isp-network
+
+  zookeeper:
+    image: bitnami/zookeeper:3.9
+    container_name: isp-zookeeper
+    environment:
+      ALLOW_ANONYMOUS_LOGIN: "yes"
+    ports:
+      - "2181:2181"
+    networks:
+      - isp-network
+
+  # ===========================================
+  # ISP APPLICATION SERVICES
+  # ===========================================
+
+  api-gateway:
+    build:
+      context: ./services/api-gateway
+      dockerfile: Dockerfile
+    container_name: isp-api-gateway
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: "debug"
+      DATABASE_URL: "postgres://isp_user:isp_secret_pass@postgres:5432/isp_billing?sslmode=disable"
+      REDIS_URL: "redis://:redis_secret_pass@redis:6379"
+      KAFKA_BROKERS: "kafka:9092"
+      SERVICES_BILLING: "http://billing-service:8080"
+      SERVICES_AAA: "http://aaa-service:8080"
+      SERVICES_NETWORK: "http://network-automation:8080"
+      SERVICES_CRM: "http://crm-service:8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - isp-network
+
+  billing-service:
+    build:
+      context: ./services/billing-service
+      dockerfile: Dockerfile
+    container_name: isp-billing
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: "debug"
+      DATABASE_URL: "postgres://isp_user:isp_secret_pass@postgres:5432/isp_billing?sslmode=disable"
+      CLICKHOUSE_URL: "clickhouse://isp_user:clickhouse_secret_pass@clickhouse:9000/isp_billing"
+      KAFKA_BROKERS: "kafka:9092"
+      REDIS_URL: "redis://:redis_secret_pass@redis:6379"
+      SMTP_HOST: "smtp.mailtrap.io"
+      SMTP_PORT: "2525"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+    volumes:
+      - ./data/invoices:/data/invoices
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - isp-network
+
+  aaa-service:
+    build:
+      context: ./services/aaa-service
+      dockerfile: Dockerfile
+    container_name: isp-aaa
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: "debug"
+      DATABASE_URL: "postgres://isp_user:isp_secret_pass@postgres:5432/isp_billing?sslmode=disable"
+      REDIS_URL: "redis://:redis_secret_pass@redis:6379"
+      KAFKA_BROKERS: "kafka:9092"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+      FREERADIUS_HOST: "radiusd"
+      FREERADIUS_SECRET: "testing123"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - isp-network
+
+  network-automation:
+    build:
+      context: ./services/network-automation
+      dockerfile: Dockerfile
+    container_name: isp-network-automation
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: "debug"
+      DATABASE_URL: "postgres://isp_user:isp_secret_pass@postgres:5432/isp_billing?sslmode=disable"
+      KAFKA_BROKERS: "kafka:9092"
+      MIKROTIK_HOST: "router.example.com"
+      MIKROTIK_PORT: "8728"
+      MIKROTIK_USER: "admin"
+      MIKROTIK_PASSWORD: "password"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - isp-network
+
+  crm-service:
+    build:
+      context: ./services/crm-service
+      dockerfile: Dockerfile
+    container_name: isp-crm
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: "debug"
+      DATABASE_URL: "postgres://isp_user:isp_secret_pass@postgres:5432/isp_billing?sslmode=disable"
+      REDIS_URL: "redis://:redis_secret_pass@redis:6379"
+      KAFKA_BROKERS: "kafka:9092"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - isp-network
+
+  portal:
+    build:
+      context: ./services/portal
+      dockerfile: Dockerfile
+    container_name: isp-portal
+    environment:
+      API_URL: "http://api-gateway:8080"
+    ports:
+      - "3000:3000"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - isp-network
+
+  # ===========================================
+  # MONITORING & OBSERVABILITY
+  # ===========================================
+
+  prometheus:
+    image: prom/prometheus:v2.50.0
+    container_name: isp-prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+      - '--storage.tsdb.retention.time=30d'
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    networks:
+      - isp-network
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: isp-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin123
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3030:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - prometheus
+    networks:
+      - isp-network
+
+  # ===========================================
+  # UTILITIES
+  # ===========================================
+
+  adminer:
+    image: adminer:4.8.1
+    container_name: isp-adminer
+    ports:
+      - "8081:8080"
+    depends_on:
+      - postgres
+    networks:
+      - isp-network
+
+networks:
+  isp-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  clickhouse_data:
+  kafka_data:
+  prometheus_data:
+  grafana_data:

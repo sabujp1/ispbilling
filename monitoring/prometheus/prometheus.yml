@@ -1,0 +1,56 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
+
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: 'api-gateway'
+    static_configs:
+      - targets: ['api-gateway:8080']
+    metrics_path: '/metrics'
+
+  - job_name: 'billing-service'
+    static_configs:
+      - targets: ['billing-service:8080']
+    metrics_path: '/metrics'
+
+  - job_name: 'aaa-service'
+    static_configs:
+      - targets: ['aaa-service:8080']
+    metrics_path: '/metrics'
+
+  - job_name: 'network-automation'
+    static_configs:
+      - targets: ['network-automation:8080']
+    metrics_path: '/metrics'
+
+  - job_name: 'crm-service'
+    static_configs:
+      - targets: ['crm-service:8080']
+    metrics_path: '/metrics'
+
+  - job_name: 'postgres-exporter'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+
+  - job_name: 'redis-exporter'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+
+  - job_name: 'kafka-exporter'
+    static_configs:
+      - targets: ['kafka-exporter:9308']
+
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['node-exporter:9100']
